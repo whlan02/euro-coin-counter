@@ -32,7 +32,8 @@
     pickerClasses: document.getElementById("picker-classes"),
     pickerDelete: document.getElementById("picker-delete"),
     pickerCancel: document.getElementById("picker-cancel"),
-    pickerBackdrop: document.getElementById("picker-backdrop")
+    pickerBackdrop: document.getElementById("picker-backdrop"),
+    correctHint: document.getElementById("correct-hint")
   };
 
   var runToken = 0;
@@ -106,6 +107,11 @@
     selectedIndex = index;
     el.picker.hidden = false;
     el.pickerBackdrop.hidden = false;
+    if (window.matchMedia("(max-width: 560px)").matches) {
+      el.picker.style.left = "";
+      el.picker.style.top = "";
+      return;
+    }
     var pad = 12;
     var w = el.picker.offsetWidth || 280;
     var h = el.picker.offsetHeight || 280;
@@ -113,6 +119,13 @@
     var y = Math.min(window.innerHeight - h - pad, Math.max(pad, clientY + 12));
     el.picker.style.left = x + "px";
     el.picker.style.top = y + "px";
+  }
+
+  function setResultsVisible(on) {
+    el.summary.hidden = !on;
+    el.correctHint.hidden = !on;
+    el.breakdown.hidden = !on;
+    el.runtime.hidden = !on;
   }
 
   function draw() {
@@ -180,6 +193,7 @@
       left.appendChild(swatch);
       left.appendChild(name);
       var right = document.createElement("span");
+      right.className = "row-amount";
       right.textContent = formatEuro(cents);
       li.appendChild(left);
       li.appendChild(right);
@@ -188,7 +202,7 @@
     el.runtime.textContent =
       (lastBackend || "") +
       (lastInferMs ? " · " + Math.round(lastInferMs) + " ms" : "");
-    el.summary.hidden = false;
+    setResultsVisible(true);
   }
 
   function canvasPoint(ev) {
@@ -272,9 +286,10 @@
       if (currentBitmap) currentBitmap.close();
       currentBitmap = bitmap;
       boxes = [];
+      document.body.classList.add("has-photo");
       el.previewWrap.hidden = false;
       draw();
-      el.summary.hidden = true;
+      setResultsVisible(false);
       await runDetection();
     } catch (err) {
       if (token !== runToken) return;

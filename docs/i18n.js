@@ -18,6 +18,11 @@
       pickerDelete: "Delete",
       pickerCancel: "Cancel",
       langSelect: "Language",
+      themeToDark: "Switch to dark mode",
+      themeToLight: "Switch to light mode",
+      tapToCorrect: "Tap a box to correct it",
+      modelFastSize: "about 10 MB",
+      modelAccurateSize: "about 38 MB",
       statusLoadingModel: "Loading model…",
       statusInitializingModel: "Initializing model…",
       statusDownloadingModel: "Downloading model…",
@@ -46,6 +51,11 @@
       pickerDelete: "删除",
       pickerCancel: "取消",
       langSelect: "语言",
+      themeToDark: "切换到深色模式",
+      themeToLight: "切换到浅色模式",
+      tapToCorrect: "点选框可更正面额",
+      modelFastSize: "约 10 MB",
+      modelAccurateSize: "约 38 MB",
       statusLoadingModel: "正在加载模型…",
       statusInitializingModel: "正在初始化模型…",
       statusDownloadingModel: "正在下载模型…",
@@ -115,6 +125,10 @@
     nodes = document.querySelectorAll("[data-i18n-aria-label]");
     for (i = 0; i < nodes.length; i++) {
       nodes[i].setAttribute("aria-label", t(nodes[i].getAttribute("data-i18n-aria-label")));
+    }
+    nodes = document.querySelectorAll("[data-i18n-title]");
+    for (i = 0; i < nodes.length; i++) {
+      nodes[i].setAttribute("title", t(nodes[i].getAttribute("data-i18n-title")));
     }
     document.title = t("pageTitle");
     document.documentElement.lang = htmlLang(currentLang);

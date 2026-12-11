@@ -3,46 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
+  <meta id="meta-color-scheme" name="color-scheme" content="light dark">
+  <meta id="meta-theme-color" name="theme-color" content="#f4f1ea">
   <title>欧元硬币计数</title>
+  <script>
+    (function () {
+      var KEY = "euro-coin-theme";
+      var theme = null;
+      try { theme = localStorage.getItem(KEY); } catch (e) {}
+      if (theme !== "light" && theme !== "dark") {
+        theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-theme", theme);
+      var tc = document.getElementById("meta-theme-color");
+      if (tc) tc.setAttribute("content", theme === "dark" ? "#141513" : "#f4f1ea");
+      var cs = document.getElementById("meta-color-scheme");
+      if (cs) cs.setAttribute("content", theme);
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.js"></script>
 </head>
 <body>
   <header class="header">
-    <div class="header-top">
+    <div class="header-brand">
       <h1 data-i18n="pageTitle">欧元硬币计数</h1>
+      <p class="privacy" data-i18n="privacy">照片只在你的设备上处理，不会上传</p>
+    </div>
+    <div class="header-controls">
       <select id="lang-select" class="lang-select" data-i18n-aria-label="langSelect" aria-label="语言">
         <option value="en">English</option>
         <option value="zh">中文</option>
       </select>
+      <button type="button" id="theme-toggle" class="theme-toggle" aria-label="切换到深色模式" title="切换到深色模式">
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" d="M21 14.5A9 9 0 1 1 9.5 3a7 7 0 0 0 11.5 11.5z"/>
+        </svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5a1 1 0 0 1 1 1v1a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1zm0 16a1 1 0 0 1 1 1v1a1 1 0 1 1-2 0v-1a1 1 0 0 1 1-1zM3 12a1 1 0 0 1 1-1h1a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1zm16 0a1 1 0 0 1 1-1h1a1 1 0 1 1 0 2h-1a1 1 0 0 1-1-1zM5.64 5.64a1 1 0 0 1 1.41 0l.71.71A1 1 0 1 1 6.35 7.76l-.71-.71a1 1 0 0 1 0-1.41zm11.31 11.31a1 1 0 0 1 1.41 0l.71.71a1 1 0 0 1-1.41 1.41l-.71-.71a1 1 0 0 1 0-1.41zM5.64 18.36a1 1 0 0 1 0-1.41l.71-.71a1 1 0 0 1 1.41 1.41l-.71.71a1 1 0 0 1-1.41 0zm12.02-12.02a1 1 0 0 1 0-1.41l.71-.71a1 1 0 1 1 1.41 1.41l-.71.71a1 1 0 0 1-1.41 0z"/>
+        </svg>
+      </button>
     </div>
-    <p class="privacy" data-i18n="privacy">照片只在你的设备上处理，不会上传</p>
   </header>
 
   <main>
-    <div class="actions">
-      <label class="btn btn-primary"><span data-i18n="btnCamera">拍照</span>
-        <input id="input-camera" type="file" accept="image/*" capture="environment">
-      </label>
-      <label class="btn btn-secondary"><span data-i18n="btnGallery">从相册选择</span>
-        <input id="input-gallery" type="file" accept="image/*">
-      </label>
-    </div>
-
-    <div class="model-row" role="radiogroup" data-i18n-aria-label="modelAria" aria-label="模型">
-      <label class="model-opt">
-        <input type="radio" name="model" value="n" checked>
-        <span data-i18n="modelFast">快速</span>
-      </label>
-      <label class="model-opt">
-        <input type="radio" name="model" value="s">
-        <span data-i18n="modelAccurate">更准</span>
-      </label>
-    </div>
-
-    <p class="tips" data-i18n="tips">硬币摊开别重叠，从正上方拍</p>
-
     <div id="status" class="status" hidden>
       <div class="status-text" id="status-text"></div>
       <div class="progress" id="progress" hidden>
@@ -50,20 +54,54 @@
       </div>
     </div>
     <p id="error" class="error" hidden></p>
-
     <div id="dropzone" class="dropzone">
-      <p class="drop-hint" data-i18n="dropHint">也可把照片拖到这里</p>
+      <section id="summary" class="summary" hidden>
+        <div id="amount" class="amount"></div>
+        <div id="coin-count" class="coin-count"></div>
+      </section>
+
       <div id="preview-wrap" class="preview-wrap" hidden>
         <canvas id="canvas"></canvas>
       </div>
+
+      <p id="correct-hint" class="correct-hint" hidden data-i18n="tapToCorrect">点选框可更正面额</p>
+      <ul id="breakdown" class="breakdown" hidden></ul>
+
+      <div class="intake">
+        <div class="actions">
+          <label class="btn btn-primary"><span data-i18n="btnCamera">拍照</span>
+            <input id="input-camera" type="file" accept="image/*" capture="environment">
+          </label>
+          <label class="btn btn-secondary"><span data-i18n="btnGallery">从相册选择</span>
+            <input id="input-gallery" type="file" accept="image/*">
+          </label>
+        </div>
+        <p class="tips" data-i18n="tips">硬币摊开别重叠，从正上方拍</p>
+        <p class="drop-hint" data-i18n="dropHint">也可把照片拖到这里</p>
+      </div>
     </div>
 
-    <section id="summary" class="summary" hidden>
-      <div id="amount" class="amount"></div>
-      <div id="coin-count" class="coin-count"></div>
-      <ul id="breakdown" class="breakdown"></ul>
-      <p id="runtime" class="runtime"></p>
-    </section>
+    <div class="model-block">
+      <p class="model-label" data-i18n="modelAria">模型</p>
+      <div class="model-row" role="radiogroup" data-i18n-aria-label="modelAria" aria-label="模型">
+        <label class="model-opt">
+          <input type="radio" name="model" value="n" checked>
+          <span class="model-opt-copy">
+            <span data-i18n="modelFast">快速</span>
+            <span class="model-size" data-i18n="modelFastSize">约 10 MB</span>
+          </span>
+        </label>
+        <label class="model-opt">
+          <input type="radio" name="model" value="s">
+          <span class="model-opt-copy">
+            <span data-i18n="modelAccurate">更准</span>
+            <span class="model-size" data-i18n="modelAccurateSize">约 38 MB</span>
+          </span>
+        </label>
+      </div>
+    </div>
+
+    <p id="runtime" class="runtime" hidden></p>
   </main>
 
   <div id="picker" class="picker" hidden>
@@ -80,6 +118,7 @@
   </footer>
 
   <script src="i18n.js"></script>
+  <script src="theme.js"></script>
   <script src="detector.js"></script>
   <script src="app.js"></script>
 </body>
