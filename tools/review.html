@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>数据集检查</title>
+<style>
+  :root { --bg:#111; --card:#1c1c1c; --fg:#eee; --mut:#999; --bad:#e5484d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px system-ui, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:#181818; border-bottom:1px solid #333;
+           padding:10px 16px; display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; }
+  header label { color:var(--mut); }
+  select, button { background:#2a2a2a; color:var(--fg); border:1px solid #444; border-radius:6px; padding:5px 8px; font:inherit; }
+  button:hover { background:#333; }
+  .stat { color:var(--mut); }
+  .stat b { color:var(--fg); }
+  .legend span { display:inline-block; padding:1px 6px; margin-right:4px; border-radius:4px; color:#000; font-weight:600; font-size:12px; }
+  main { display:grid; grid-template-columns:repeat(auto-fill, minmax(var(--size,260px), 1fr)); gap:10px; padding:12px; }
+  .card { background:var(--card); border:2px solid transparent; border-radius:8px; overflow:hidden; }
+  .card.bad { border-color:var(--bad); }
+  .card.bad .pic { opacity:.45; }
+  .pic { position:relative; cursor:zoom-in; aspect-ratio:1; }
+  .pic img, .pic svg { position:absolute; inset:0; width:100%; height:100%; }
+  .meta { display:flex; justify-content:space-between; align-items:center; padding:5px 8px; font-size:12px; color:var(--mut); gap:6px; }
+  .meta button { padding:2px 8px; font-size:12px; }
+  .card.bad .meta button { background:var(--bad); border-color:var(--bad); color:#fff; }
+  .noboxes svg { display:none; }
+  #lb { position:fixed; inset:0; background:rgba(0,0,0,.92); display:none; z-index:10; align-items:center; justify-content:center; flex-direction:column; gap:10px; }
+  #lb.open { display:flex; }
+  #lb .pic { width:min(88vh, 92vw); cursor:default; }
+  #lb .info { color:var(--mut); }
+  #lb .info b { color:var(--fg); }
+  #lb.bad .pic { outline:4px solid var(--bad); }
+  dialog { background:#1c1c1c; color:var(--fg); border:1px solid #444; border-radius:8px; width:min(700px, 90vw); }
+  textarea { width:100%; height:300px; background:#111; color:var(--fg); border:1px solid #444; font:12px monospace; }
+</style>
+</head>
+<body>
+<header>
+  <strong id="title">数据集检查</strong>
+  <label>集合 <select id="split"><option value="">全部</option><option>train</option><option>valid</option><option>test</option></select></label>
+  <label>面额 <select id="cls"><option value="">全部</option></select></label>
+  <label>排序 <select id="sort">
+    <option value="sharp-asc">最模糊在前</option>
+    <option value="sharp-desc">最清晰在前</option>
+    <option value="boxes-desc">硬币最多在前</option>
+    <option value="boxes-asc">硬币最少在前</option>
+    <option value="id">文件名</option>
+  </select></label>
+  <label>显示 <select id="show"><option value="">全部</option><option value="bad">只看已标记</option><option value="good">只看未标记</option></select></label>
+  <label>大小 <select id="size"><option>200</option><option selected>260</option><option>360</option><option>480</option></select></label>
+  <label><input type="checkbox" id="boxes" checked> 显示框</label>
+  <span class="stat">显示 <b id="nShown">0</b> 张 · 已标记不可用 <b id="nBad">0</b> 张</span>
+  <button id="export">导出标记列表</button>
+  <span class="legend" id="legend"></span>
+</header>
+<main id="grid"></main>
+
+<div id="lb">
+  <div class="pic"><img id="lbImg" alt=""><svg id="lbSvg" viewBox="0 0 1 1" preserveAspectRatio="none"></svg></div>
+  <div class="info" id="lbInfo"></div>
+  <div class="info">← → 翻页 · <b>B</b> 或 <b>空格</b> 标记/取消不可用 · <b>H</b> 显示/隐藏框 · <b>Esc</b> 关闭</div>
+</div>
+
+<dialog id="dlg">
+  <p>已标记为不可用的图片（复制给 Claude 即可）：</p>
+  <textarea id="out" readonly></textarea>
+  <p><button id="copy">复制</button> <button id="clear">清空全部标记</button> <button id="close">关闭</button></p>
+</dialog>
+
+<script>
+const COLORS = ['#c97a4a','#e0915a','#f2b27a','#e6c84f','#c5e04f','#8fd06a','#6ac7e0','#b48cf0'];
+const $ = id => document.getElementById(id);
+let DATA, NAMES, KEY, bad, view = [], cur = -1;
+
+function boxesSvg(it) {
+  return it.boxes.map(([c,x,y,w,h]) =>
+    `<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" fill="none" stroke="${COLORS[c]}" stroke-width="0.006"/>` +
+    `<rect x="${x-w/2}" y="${y-h/2-0.035}" width="${0.018+NAMES[c].length*0.019}" height="0.035" fill="${COLORS[c]}"/>` +
+    `<text x="${x-w/2+0.006}" y="${y-h/2-0.008}" font-size="0.03" font-weight="700" fill="#000">${NAMES[c]}</text>`
+  ).join('');
+}
+
+function counts(it) {
+  const m = {};
+  it.boxes.forEach(b => m[NAMES[b[0]]] = (m[NAMES[b[0]]] || 0) + 1);
+  return Object.entries(m).map(([k,v]) => `${k}×${v}`).join(' ');
+}
+
+function save() { localStorage.setItem(KEY, JSON.stringify([...bad])); $('nBad').textContent = bad.size; }
+
+function toggle(id) {
+  bad.has(id) ? bad.delete(id) : bad.add(id);
+  save();
+  document.querySelectorAll(`.card[data-id="${CSS.escape(id)}"]`).forEach(el => el.classList.toggle('bad', bad.has(id)));
+  if (cur >= 0) $('lb').classList.toggle('bad', bad.has(view[cur].id));
+}
+
+function render() {
+  const split = $('split').value, cls = $('cls').value, show = $('show').value, sort = $('sort').value;
+  view = DATA.items.filter(it =>
+    (!split || it.split === split) &&
+    (cls === '' || it.boxes.some(b => b[0] == cls)) &&
+    (!show || (show === 'bad') === bad.has(it.id)));
+  const [k, dir] = sort.split('-');
+  view.sort((a, b) => k === 'id' ? a.id.localeCompare(b.id)
+    : k === 'boxes' ? (a.boxes.length - b.boxes.length) * (dir === 'asc' ? 1 : -1)
+    : (a.sharp - b.sharp) * (dir === 'asc' ? 1 : -1));
+  $('nShown').textContent = view.length;
+  $('grid').innerHTML = view.map((it, i) => `
+    <div class="card ${bad.has(it.id) ? 'bad' : ''}" data-id="${it.id}">
+      <div class="pic" data-i="${i}"><img loading="lazy" src="${it.src}" alt=""><svg viewBox="0 0 1 1" preserveAspectRatio="none">${boxesSvg(it)}</svg></div>
+      <div class="meta"><span title="${it.id}">${it.split} · 清晰度 ${Math.round(it.sharp)} · ${it.boxes.length} 个</span><button data-id="${it.id}">不可用</button></div>
+    </div>`).join('');
+}
+
+function open(i) {
+  cur = (i + view.length) % view.length;
+  const it = view[cur];
+  $('lbImg').src = it.src;
+  $('lbSvg').innerHTML = boxesSvg(it);
+  $('lbInfo').innerHTML = `<b>${it.id}</b> · ${it.w}×${it.h} · 清晰度 ${Math.round(it.sharp)} · ${it.boxes.length} 个硬币：${counts(it) || '无'} · 第 ${cur+1}/${view.length} 张`;
+  $('lb').classList.add('open');
+  $('lb').classList.toggle('bad', bad.has(it.id));
+}
+
+$('grid').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (btn) return toggle(btn.dataset.id);
+  const pic = e.target.closest('.pic');
+  if (pic) open(+pic.dataset.i);
+});
+$('lb').addEventListener('click', e => { if (e.target === $('lb')) { $('lb').classList.remove('open'); cur = -1; } });
+document.addEventListener('keydown', e => {
+  if (cur < 0) return;
+  if (e.key === 'Escape') { $('lb').classList.remove('open'); cur = -1; }
+  else if (e.key === 'ArrowRight') open(cur + 1);
+  else if (e.key === 'ArrowLeft') open(cur - 1);
+  else if (e.key === 'b' || e.key === 'B' || e.key === ' ') { e.preventDefault(); toggle(view[cur].id); }
+  else if (e.key === 'h' || e.key === 'H') $('lb').classList.toggle('noboxes');
+});
+['split','cls','sort','show'].forEach(id => $(id).addEventListener('change', render));
+$('size').addEventListener('change', () => document.documentElement.style.setProperty('--size', $('size').value + 'px'));
+$('boxes').addEventListener('change', () => $('grid').classList.toggle('noboxes', !$('boxes').checked));
+$('export').addEventListener('click', () => { $('out').value = JSON.stringify([...bad].sort(), null, 1); $('dlg').showModal(); });
+$('copy').addEventListener('click', () => { $('out').select(); navigator.clipboard.writeText($('out').value); });
+$('clear').addEventListener('click', () => { if (confirm('清空全部标记？')) { bad.clear(); save(); render(); $('dlg').close(); } });
+$('close').addEventListener('click', () => $('dlg').close());
+
+fetch('/data/review/manifest.json').then(r => r.json()).then(d => {
+  DATA = d; NAMES = d.names; KEY = 'review-bad:' + d.dataset;
+  bad = new Set(JSON.parse(localStorage.getItem(KEY) || '[]'));
+  $('title').textContent = `数据集检查 · ${d.dataset} · 共 ${d.items.length} 张`;
+  NAMES.forEach((n, i) => $('cls').insertAdjacentHTML('beforeend', `<option value="${i}">${n}</option>`));
+  $('legend').innerHTML = NAMES.map((n, i) => `<span style="background:${COLORS[i]}">${n}</span>`).join('');
+  save(); render();
+});
+</script>
+</body>
+</html>

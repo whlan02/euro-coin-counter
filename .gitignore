@@ -1,0 +1,13 @@
+.venv/
+data/
+bench/
+runs/
+*.pt
+*.onnx
+__pycache__/
+.env
+datasets/
+.claude/settings.local.json
+
+# the exported models served by the web page
+!docs/models/*.onnx
