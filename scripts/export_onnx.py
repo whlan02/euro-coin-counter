@@ -2,7 +2,7 @@
 
     python scripts/export_onnx.py
 
-Output has shape [1, 300, 6]: x1, y1, x2, y2 (pixels of the 640 input), confidence, class.
+Output has shape [1, 12, 8400]: cx, cy, w, h and 8 class scores; the page does NMS itself.
 """
 
 import shutil
