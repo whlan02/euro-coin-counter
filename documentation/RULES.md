@@ -1,48 +1,48 @@
-# 网页如何处理模型输出
+# How the web page post-processes model output
 
-浏览器拿到 ONNX 输出后，在 `docs/detector.js` 里做后处理。每条预测是一个框（中心 + 宽高）和 8 个类别分数（1c、2c、5c、10c、20c、50c、1e、2e）。共 8400 条；**分数**取 8 类中的最大值。
+The browser receives the ONNX output and post-processes it in `docs/detector.js`. Each prediction is a box (center + width/height) and 8 class scores (1c, 2c, 5c, 10c, 20c, 50c, 1e, 2e). There are 8400 predictions in total; the **score** of each is the maximum of its 8 class scores.
 
-## 阈值与模型参数
+## Thresholds and model parameters
 
-低于阈值的预测丢掉。参数在 valid 上按模型分开调过：
+Predictions below the threshold are dropped. The parameters were tuned on valid separately for each model:
 
-| 模型 | 分数阈值 | σ（毫米） | 模型先验 prior |
+| Model | Score threshold | σ (mm) | Model prior |
 |------|----------|-----------|----------------|
 | n    | 0.15     | 1.2       | 0.3            |
 | s    | 0.20     | 0.9       | 0.6            |
 
-## 去重（NMS）
+## De-duplication (NMS)
 
-**不看类别**。按分数从高到低，IoU ≥ 0.5 的框被压掉。然后把框从 letterbox 映射回原图并裁到画面内。
+**Class-agnostic.** Boxes are sorted by score from high to low, and any box with IoU ≥ 0.5 against a higher-scoring box is suppressed. The remaining boxes are then mapped from letterbox coordinates back to the original image and clipped to the frame.
 
-## 圆度
+## Roundness
 
-完全露在画面里的硬币应当接近正方形。短边/长边 ≥ 0.75 才留下。框贴照片边缘（任一边距小于 3 像素）**免检**，因为被裁切的硬币本来就不圆。
+A coin fully inside the frame should be nearly square. Only boxes with short side / long side ≥ 0.75 are kept. Boxes touching the photo edge (any side less than 3 pixels from the border) are **exempt** from this check, because cropped coins are not round to begin with.
 
-## 颜色组、直径、比例
+## Color group, diameter, scale
 
-颜色组由 **分数最高的那一类** 决定，不再改组：
+The color group is determined by **the highest-scoring class**, and is not changed afterward:
 
-- 铜：1c、2c、5c
-- 金：10c、20c、50c
-- 双色：1€、2€
+- Copper: 1c, 2c, 5c
+- Gold: 10c, 20c, 50c
+- Bimetallic: 1€, 2€
 
-框的像素直径 =（宽 + 高）/ 2。同一张照片共用一个「像素/毫米」。对每枚硬币、组内每个面额试一次：令该枚正好是该面额，得到一个比例，再给全图打分，留下总分最高的那套面额。
+A box's pixel diameter = (width + height) / 2. All coins in the same photo share one "pixels per millimeter" scale. For each coin and each denomination in its group, try assuming that coin is that denomination: this gives a scale, which is then used to score the whole image. The denomination set with the highest total score is kept.
 
-对某枚硬币、组内某面额 \(c\)：
+For a given coin and a denomination \(c\) in its group:
 
 \[
 v = \mathrm{prior}\cdot\ln(\mathrm{score}_c + 0.02) - \frac{(d_{\mathrm{mm}} - D_c)^2}{2\sigma^2}
 \]
 
-\(d_{\mathrm{mm}}\) 是该框直径除以当前比例。每枚取组内最大的 \(v\)，再把 \(\max(v,-6)\) 乘以该框分数后加总。
+\(d_{\mathrm{mm}}\) is the box diameter divided by the current scale. For each coin, take the largest \(v\) within its group, then sum \(\max(v,-6)\) multiplied by the box score across all coins.
 
-## 直径表（毫米）
+## Diameter table (mm)
 
 | 1c | 2c | 5c | 10c | 20c | 50c | 1€ | 2€ |
 |----|----|----|-----|-----|-----|----|----|
 | 16.25 | 18.75 | 21.25 | 19.75 | 22.25 | 24.25 | 23.25 | 25.75 |
 
-## 已知问题
+## Known issues
 
-被照片边缘切开的大框（白盖）曾被当成 2€，把整张图的比例带偏。50c 常被读成 20c、2c 常被读成 1c，因为模型分数压过了尺寸项。
+A large box cut by the photo edge (a white lid) was once read as 2€, which skewed the scale for the whole image. 50c is often read as 20c, and 2c as 1c, because the model score outweighs the size term.

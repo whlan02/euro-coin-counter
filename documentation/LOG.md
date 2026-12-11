@@ -1,123 +1,128 @@
-# 开发记录
+# Development Log
 
-每次改动和测试都记在这里，新内容追加在最后。
+Every change and test is recorded here. New entries are appended at the end.
 
-## 数据集
+## Dataset
 
-- HLCV「Small object detection for euro coins」v5（Roboflow，Public Domain），8 类：1c…2e。
-- 清洗后 train / valid / test = 1203 / 141 / 71 张。删掉了完全没有标注的图；**仍有部分图片只标了一部分硬币**。
+- HLCV "Small object detection for euro coins" v5 (Roboflow, Public Domain), 8 classes: 1c…2e.
+- After cleaning, train / valid / test = 1203 / 141 / 71 images. Images with no labels at all were removed; **some images are still only partially labeled**.
 
-## 2026-12-11 本机训练（RTX 4060 Laptop 8GB）
+## 2026-12-11 Local training (RTX 4060 Laptop 8GB)
 
-- 先跑 10 分钟试验：39 轮无报错，可用提交内存最低 11.5 GB，插电状态电量几乎不掉。
-- `train.py` 增加 `--resume` 续跑（实际中断再接上验证过）和内存保护（低于 4 GB 在一轮结束后停，未实际触发过）。
-- yolo26n 100 轮：约 49 分钟，显存 3.2 GB。yolo26s 100 轮：约 56 分钟，显存 4.8 GB。
+- A 10-minute trial run first: 39 epochs with no errors; the lowest committed memory was 11.5 GB; battery barely dropped while plugged in.
+- `train.py` gained `--resume` to continue a run (verified by actually interrupting and resuming) and a memory guard (stops after an epoch if free memory drops below 4 GB; never actually triggered).
+- yolo26n, 100 epochs: about 49 minutes, 3.2 GB VRAM. yolo26s, 100 epochs: about 56 minutes, 4.8 GB VRAM.
 
-| | val mAP50 / 50-95 | test mAP50 / 50-95 | test 个数全对 | test 金额全对 | 50c 认成 20c |
+| | val mAP50 / 50-95 | test mAP50 / 50-95 | test count correct | test amount correct | 50c read as 20c |
 |---|---|---|---|---|---|
 | n | 0.898 / 0.774 | 0.911 / 0.777 | 59/71 | 48/71 | 22/70 |
 | s | 0.935 / 0.798 | 0.926 / 0.801 | 60/71 | 46/71 | 9/68 |
 
-（个数和金额：置信度 0.25，跨类别去重 IoU 0.5。同一枚硬币常被认成两种面额，所以去重是必须的。）
+(Count and amount: confidence 0.25, cross-class de-duplication IoU 0.5. The same coin is often detected as two denominations, so de-duplication is required.)
 
-## 2026-12-11 网页版
+## 2026-12-11 Web version
 
-- 导出 ONNX（输出 1×12×8400，浏览器里做去重）；浏览器结果与 Python 一致（n 59/48，s 60/46）。
-- 纯静态页面 `docs/`（onnxruntime-web，WebGPU，失败时回退 WASM），点框可改面额或删除。
-- 增加中英文切换、日夜模式、重新设计界面层级。
-- 发布到 GitHub Pages：https://whlan02.github.io/euro-coin-counter/
+- Exported ONNX (output 1×12×8400; de-duplication happens in the browser). Browser results match Python (n 59/48, s 60/46).
+- Static page in `docs/` (onnxruntime-web, WebGPU, falls back to WASM on failure); tap a box to change its denomination or delete it.
+- Added Chinese/English language switching, light/dark mode, and a redesigned interface hierarchy.
+- Published to GitHub Pages: https://whlan02.github.io/euro-coin-counter/
 
-## 2026-12-11 实拍照片测试与按大小纠正
+## 2026-12-11 Real-photo test and size-based correction
 
-一张手机实拍（木桌，29 枚，面额由人工看图判读，尚待机主核对）。
+One phone photo taken in real life (wooden table, 29 coins; denominations read by a person looking at the image, pending confirmation by the owner).
 
-改之前（仅模型）：n 认错 9 枚、多 1 个框；s 认错 8 枚、漏 2 枚。
+Before the change (model only): n misidentified 9 coins and produced 1 extra box; s misidentified 8 coins and missed 2.
 
-改动（`docs/detector.js`）：
-- 颜色组（铜 / 金 / 双色）仍由模型决定；整张照片共用一个「像素/毫米」比例，按硬币直径在组内选面额。
-- 过滤明显不圆的框（短边/长边 < 0.75，贴着照片边缘的除外）。
-- 参数在 valid 上选：n：置信度 0.15、σ 1.2 mm、模型权重 0.3；s：0.2、0.9 mm、0.6。圆度阈值 0.75 参考了这张实拍照片，所以实拍成绩不是独立验证。
+Changes (`docs/detector.js`):
+- The color group (copper / gold / bimetallic) is still decided by the model; one "pixels per millimeter" scale is shared across the whole photo, and the denomination within the group is chosen by coin diameter.
+- Clearly non-round boxes are filtered out (short side / long side < 0.75; boxes touching the photo edge are exempt).
+- Parameters were chosen on valid: n: confidence 0.15, σ 1.2 mm, model weight 0.3; s: 0.2, 0.9 mm, 0.6. The roundness threshold of 0.75 was chosen with reference to this real photo, so the real-photo result is not an independent validation.
 
-改之后（浏览器内）：
+After the change (in the browser):
 
-| | 实拍（29 枚） | valid 个数 / 金额 | test 个数 / 金额 |
+| | Real photo (29 coins) | valid count / amount | test count / amount |
 |---|---|---|---|
-| n | 29 个框，1 枚认错（50c→20c） | 125 / 105（共 141） | 58 / 47（共 71） |
-| s | 28 个框，金额偏高（有铜币被认成 €1） | 119 / 100 | 57 / 49 |
+| n | 29 boxes, 1 coin wrong (50c→20c) | 125 / 105 (of 141) | 58 / 47 (of 71) |
+| s | 28 boxes, amount too high (a copper coin read as €1) | 119 / 100 | 57 / 49 |
 
-结论：按大小纠正对实拍帮助很大，对原数据集基本持平。目前实拍上 n 比 s 好，但只有一张照片。
+Conclusion: size-based correction helps a lot on real photos and is roughly neutral on the original dataset. For now n does better than s on real photos, but that is based on only one photo.
 
-下一步：多拍几张实拍照片（不同光线、背景）做测试和补充训练数据。
+Next step: take more real photos (different lighting and backgrounds) for testing and as additional training data.
 
-## 2026-12-11 线上版本检查
+## 2026-12-11 Online version check
 
-- GitHub Pages 构建成功；线上页面能加载模型并用 WebGPU 运行（用空白图测试）。
-- 内置测试浏览器里 Service Worker 注册失败（`sw.js` 本身返回 200），所以**离线打开尚未验证**；不影响在线使用。
+- GitHub Pages build succeeded; the live page loads the model and runs with WebGPU (tested with a blank image).
+- In the built-in test browser, Service Worker registration failed (`sw.js` itself returns 200), so **offline opening has not been verified**; online use is not affected.
 
-## 2026-12-11 两张新实拍（同一批 14 枚的正反两面，合计 €2.10）
+## 2026-12-11 Two new real photos (front and back of the same set of 14 coins, total €2.10)
 
-没有用这两张调过任何参数，是独立测试。标准答案由人工看图判读（数字面与国家面两张结果一致）。跑的是当前网页版代码。
+Neither photo was used to tune any parameter; this is an independent test. Ground truth was read by a person looking at the images (the number side and the country side gave the same result). Ran the current web version code.
 
-| 照片 | 模型 | 框数 | 认错 | 算出金额 | 只用模型（不按大小纠正） |
+| Photo | Model | Boxes | Wrong | Computed amount | Model only (no size correction) |
 |---|---|---|---|---|---|
-| 国家图案面 | n | 14/14 | 1 枚（2c→1c） | €2.09 | 认错 5 枚，€2.22 |
-| 数字面 | n | 15（多 1） | 3 枚 20c→10c | €3.80 | 认错 4 枚，€4.16 |
-| 数字面 | s | 15（多 1） | 0 | €4.10 | 认错 2 枚，€4.05 |
-| 国家图案面 | s | 15（漏 1、多 2） | 0（匹配上的） | €3.90 | €2.11（13 框） |
+| Country-design side | n | 14/14 | 1 coin (2c→1c) | €2.09 | 5 wrong, €2.22 |
+| Number side | n | 15 (1 extra) | 3 coins 20c→10c | €3.80 | 4 wrong, €4.16 |
+| Number side | s | 15 (1 extra) | 0 | €4.10 | 2 wrong, €4.05 |
+| Country-design side | s | 15 (1 missed, 2 extra) | 0 (among matched) | €3.90 | €2.11 (13 boxes) |
 
-发现的问题：数字面照片底边的**白色盖子（595×121 px，被照片边缘切掉一部分）被认成 €2**。圆度过滤对贴边的框不生效，这个大框还带偏了大小比例。裁掉盖子后 n 为 14/14 全对、€2.10。s 裁掉后数字面全对，国家面仍有 1 枚错（€2.90）。尚未修复。
+Problem found: on the number-side photo, a **white lid (595×121 px, partly cut off by the bottom photo edge) was read as €2**. The roundness filter does not apply to boxes touching the edge, and this large box also skewed the size scale. With the lid cropped out, n was 14/14 correct at €2.10. With s cropped, the number side was fully correct, but the country side still had 1 wrong coin (€2.90). Not fixed yet.
 
-## 2026-12-11 第四张实拍（29 枚混合，合计 €9.16，人工判读）
+## 2026-12-11 Fourth real photo (29 mixed coins, total €9.16, read by a person)
 
-当前网页版，未改任何东西。n 和 s 结果相同：29/29 框全部框到、无多余框，认错 1 枚（50c→20c），算出 €8.86。只用模型（不按大小纠正）：n 认错 9 枚（€9.29），s 认错 7 枚（€8.66）。
+Current web version, nothing changed. n and s gave the same result: all 29/29 boxes found, no extra boxes, 1 coin wrong (50c→20c), computed €8.86. Model only (no size correction): n misidentified 9 coins (€9.29), s misidentified 7 coins (€8.66).
 
-注意：目前实拍里出现过的两枚 50c（两张不同照片）都被认成了 20c，是下一步最值得修的问题。
+Note: two 50c coins seen across the real photos (in two different photos) were both read as 20c, which is the most important problem to fix next.
 
-2026-12-11 补充：机主手数确认第四张照片为 29 枚、€9.16，逐面额与判读一致。
+2026-12-11 addendum: the owner counted the coins by hand and confirmed the fourth photo has 29 coins and €9.16, matching the per-denomination reading.
 
-## 2026-12-11 旋转 / 亮度增强训练（yolo26n-aug）
+## 2026-12-11 Rotation / brightness augmentation training (yolo26n-aug)
 
-改动（Cursor 写，已审核；修了一处 val/test 路径错误）：
-- `scripts/train.py --augment`：`degrees=180`（任意角度旋转）、`hsv_v=0.6`（亮度变化更大）；色调、饱和度没有加大（铜色/金色要靠颜色区分）。
-- `scripts/make_round_labels.py`：训练标注改成框内椭圆多边形，旋转后框不会变大（旋转后的框面积比：原标注 1.296，椭圆标注 0.996）。
-- 网页后处理规则记录在 `documentation/RULES.md`。
+Changes (written with Cursor, reviewed; fixed one val/test path error):
+- `scripts/train.py --augment`: `degrees=180` (rotation by any angle) and `hsv_v=0.6` (larger brightness variation); hue and saturation were not increased (copper and gold must be told apart by color).
+- `scripts/make_round_labels.py`: training labels were changed to ellipse polygons inside each box, so the box does not grow after rotation (box area ratio after rotation: original label 1.296, ellipse label 0.996).
+- The web post-processing rules are recorded in `documentation/RULES.md`.
 
-训练：`python scripts/train.py --augment --workers 1 --name yolo26n-aug`，100 轮跑完，1.02 小时，显存约 3.2 GB。
+Training: `python scripts/train.py --augment --workers 1 --name yolo26n-aug`, completed 100 epochs in 1.02 hours, about 3.2 GB VRAM.
 
-对比（旧 n → 新 n）。原数据集指标用 Ultralytics 评估：
+Comparison (old n → new n). Dataset metrics come from Ultralytics evaluation:
 
-| | 旧 n | 新 n |
+| | Old n | New n |
 |---|---|---|
 | valid mAP50 / mAP50-95 | 0.898 / 0.774 | 0.911 / 0.775 |
 | test mAP50 / mAP50-95 | 0.911 / 0.777 | 0.924 / 0.792 |
-| test 里 50c 认成 20c | 22/70 | 17/66 |
+| test 50c read as 20c | 22/70 | 17/66 |
 
-用网页同一套代码在浏览器里跑（新模型沿用旧 n 的参数，没有重新调）：
+Run in the browser with the same web code (the new model reuses the old n's parameters; they were not re-tuned):
 
-| | 旧 n | 新 n |
+| | Old n | New n |
 |---|---|---|
-| valid 个数全对 / 金额全对（共 141） | 125 / 105 | 122 / 105 |
-| test 个数全对 / 金额全对（共 71） | 58 / 47 | 60 / 49 |
-| 实拍 1（29 枚，€10.49，机主未核对） | €10.19，错 1 枚 | €10.49，全对 |
-| 实拍 2（14 枚，€2.10，有白盖子） | €3.80 | €3.90（盖子仍被认成 €2） |
-| 实拍 3（14 枚，€2.10） | €2.09，错 1 枚 | €2.10，全对 |
-| 实拍 4（29 枚，€9.16，机主已核对） | €8.86（50c→20c） | €8.86（50c→20c） |
+| valid count correct / amount correct (of 141) | 125 / 105 | 122 / 105 |
+| test count correct / amount correct (of 71) | 58 / 47 | 60 / 49 |
+| Real photo 1 (29 coins, €10.49, not yet checked by the owner) | €10.19, 1 wrong | €10.49, all correct |
+| Real photo 2 (14 coins, €2.10, with white lid) | €3.80 | €3.90 (lid still read as €2) |
+| Real photo 3 (14 coins, €2.10) | €2.09, 1 wrong | €2.10, all correct |
+| Real photo 4 (29 coins, €9.16, checked by the owner) | €8.86 (50c→20c) | €8.86 (50c→20c) |
 
-结论：新模型总体略好，差距只有几张图；盖子误认和实拍 4 的 50c→20c 没解决。**网站还没换模型。**
-换的时候注意：浏览器按网址缓存模型，要同时改 `detector.js` 里的 `CACHE_NAME` 或改文件名，否则访问过的人还在用旧模型。
+Conclusion: the new model is slightly better overall, though the gap is only a few images. The lid misreading and the real photo 4 50c→20c error are not solved. **The website has not switched to the new model yet.**
+When switching, note that the browser caches models by URL: either change `CACHE_NAME` in `detector.js` or change the file name, otherwise people who have visited the site will keep using the old model.
 
-## 2026-12-11 网站换用增强训练的 n 模型
+## 2026-12-11 Website switched to the augmented n model
 
-机主确认后替换：`docs/models/yolo26n.onnx` → `docs/models/yolo26n-aug.onnx`（改了文件名，访问过网站的人不会继续用缓存里的旧模型）。s 模型和网页规则没动。README 的指标表和训练步骤同步更新。
+After the owner's confirmation, replaced `docs/models/yolo26n.onnx` with `docs/models/yolo26n-aug.onnx` (the file name changed, so visitors will not keep using the old model from cache). The s model and the web rules were not changed. The metrics table and training steps in the README were updated to match.
 
-本地浏览器验证（WebGPU），4 张实拍：€10.49 / €3.90 / €2.10 / €8.86，与对比时一致。
+Local browser verification (WebGPU), 4 real photos: €10.49 / €3.90 / €2.10 / €8.86, matching the comparison above.
 
-## 2026-12-11 按面额筛选
+## 2026-12-11 Filter by denomination
 
-机主要求：点某个面额，图上只显示这一种的框。
+Requested by the owner: tap a denomination and only the boxes of that denomination are shown on the photo.
 
-- 点下面清单里的一行：图上只画该面额的框，其他行变淡；再点一次或点“显示全部”恢复。总金额和枚数仍是全部硬币的。
-- 筛选时点图只能点到显示出来的框；该面额最后一枚被改掉或删掉时自动恢复全部。
-- 换照片或换模型时恢复全部。
+- Tap a row in the list below: only boxes of that denomination are drawn on the photo, and the other rows are dimmed. Tap again, or tap "Show all", to restore. The total amount and coin count still cover all coins.
+- While filtering, tapping the photo only hits boxes that are shown; if the last coin of that denomination is changed or deleted, the full view is restored automatically.
+- Restores the full view when a new photo or model is loaded.
 
-验证（本地浏览器，实拍 4，桌面和手机尺寸）：筛选、取消、删掉最后一枚后自动恢复，均正常。真机上还没试。
+Verification (local browser, real photo 4, desktop and phone sizes): filtering, cancelling, and automatic restore after deleting the last coin all worked. Not yet tested on a real device.
+
+## Translate the project to English
+
+- Translated the README, `documentation/` (LOG, RULES), and the dataset checker `tools/review.html` to English. No model, detector, or training logic was changed.
+- The website keeps its Chinese/English language switcher (the `zh` strings in `docs/i18n.js` are kept).
