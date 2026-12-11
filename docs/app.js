@@ -42,6 +42,8 @@
   var lastBackend = "";
   var lastInferMs = 0;
   var selectedIndex = -1;
+  // Class id shown alone on the photo, or -1 for all coins.
+  var shownClass = -1;
   var queue = Promise.resolve();
   var MAX_SIDE = 2048;
 
@@ -128,6 +130,19 @@
     el.runtime.hidden = !on;
   }
 
+  function isShown(b) {
+    return shownClass < 0 || b.classId === shownClass;
+  }
+
+  function showOnly(classId) {
+    shownClass = classId;
+    hidePicker();
+    draw();
+    renderSummary();
+    // On phones the list sits below the photo.
+    if (classId >= 0) el.previewWrap.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
   function draw() {
     if (!currentBitmap) return;
     var canvas = el.canvas;
@@ -145,6 +160,7 @@
     var i, b, color, label, tw, padX, padY, lx, ly, bw, bh;
     for (i = 0; i < boxes.length; i++) {
       b = boxes[i];
+      if (!isShown(b)) continue;
       color = COLORS[b.classId] || "#888";
       bw = b.x2 - b.x1;
       bh = b.y2 - b.y1;
@@ -175,6 +191,11 @@
       counts[id] = (counts[id] || 0) + 1;
       totalCents += CLASSES[id] ? CLASSES[id].cents : 0;
     }
+    // The last coin of the filtered denomination may have been changed or deleted.
+    if (shownClass >= 0 && !counts[shownClass]) {
+      shownClass = -1;
+      draw();
+    }
     el.amount.textContent = formatEuro(totalCents);
     n = boxes.length;
     el.coinCount.textContent = coinCountLabel(n);
@@ -195,9 +216,26 @@
       var right = document.createElement("span");
       right.className = "row-amount";
       right.textContent = formatEuro(cents);
-      li.appendChild(left);
-      li.appendChild(right);
+      var row = document.createElement("button");
+      row.type = "button";
+      row.className = "row-btn";
+      row.setAttribute("aria-pressed", String(shownClass === i));
+      if (shownClass >= 0 && shownClass !== i) row.className += " dimmed";
+      row.addEventListener("click", showOnly.bind(null, shownClass === i ? -1 : i));
+      row.appendChild(left);
+      row.appendChild(right);
+      li.appendChild(row);
       el.breakdown.appendChild(li);
+    }
+    if (shownClass >= 0) {
+      var allItem = document.createElement("li");
+      var all = document.createElement("button");
+      all.type = "button";
+      all.className = "row-btn show-all";
+      all.textContent = t("showAll");
+      all.addEventListener("click", showOnly.bind(null, -1));
+      allItem.appendChild(all);
+      el.breakdown.appendChild(allItem);
     }
     el.runtime.textContent =
       (lastBackend || "") +
@@ -218,6 +256,7 @@
     var i, b, area;
     for (i = 0; i < boxes.length; i++) {
       b = boxes[i];
+      if (!isShown(b)) continue;
       if (x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2) {
         area = (b.x2 - b.x1) * (b.y2 - b.y1);
         if (area < bestArea) {
@@ -255,6 +294,7 @@
       var result = await detector.detect(currentBitmap);
       if (token !== runToken) return;
       boxes = result.boxes;
+      shownClass = -1;
       lastBackend = result.backend;
       lastInferMs = result.inferMs;
       setStatus("");
@@ -286,6 +326,7 @@
       if (currentBitmap) currentBitmap.close();
       currentBitmap = bitmap;
       boxes = [];
+      shownClass = -1;
       document.body.classList.add("has-photo");
       el.previewWrap.hidden = false;
       draw();

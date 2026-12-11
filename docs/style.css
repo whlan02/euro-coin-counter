@@ -214,14 +214,41 @@ body:not(.has-photo) .dropzone {
 }
 
 .breakdown li {
+  border-bottom: 1px solid var(--line);
+}
+
+.row-btn {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: var(--space-3);
+  width: 100%;
   min-height: 44px;
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--line);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row-btn[aria-pressed="true"] {
+  background: var(--secondary);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.row-btn.dimmed {
+  opacity: 0.45;
+}
+
+.row-btn.show-all {
+  display: block;
+  color: var(--accent);
+  font-weight: 650;
+  text-align: center;
 }
 
 .breakdown li:last-child {
