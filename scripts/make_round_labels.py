@@ -78,10 +78,11 @@ def main() -> None:
         (labels_out / label.name).write_text("\n".join(out_lines) + ("\n" if out_lines else ""), encoding="utf-8")
         link_or_copy(images[0], images_out / images[0].name)
 
-    cfg["path"] = str(dst).replace("\\", "/")
-    cfg["train"] = "train/images"
+    # resolve against the source path before "path" is replaced
     cfg["val"] = resolve_split(cfg, "val", src)
     cfg["test"] = resolve_split(cfg, "test", src)
+    cfg["path"] = str(dst).replace("\\", "/")
+    cfg["train"] = "train/images"
     (dst / "data.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
     print(f"Wrote {dst / 'data.yaml'}")
 
