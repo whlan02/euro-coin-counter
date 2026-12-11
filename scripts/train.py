@@ -4,6 +4,7 @@
     python scripts/train.py --model yolo26s.pt --name s640
     python scripts/train.py --resume runs/train/yolo26n   # continue an interrupted run
     python scripts/train.py --minutes 10 --name powertest   # time-boxed, cannot be resumed
+    python scripts/train.py --augment --name n640aug      # 180° rotate; needs hlcv-clean-round
 
 A run can be stopped at any time (Ctrl+C) and continued with --resume from the last
 finished epoch. A run that ended normally (all epochs, or --minutes) cannot be resumed.
@@ -56,7 +57,7 @@ torch.utils.data.DataLoader.__init__ = _dl_init_no_pin
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--model", default="yolo26n.pt")
-    p.add_argument("--data", default=str(ROOT / "data" / "hlcv-clean" / "data.yaml"))
+    p.add_argument("--data", default=None)
     p.add_argument("--epochs", type=int, default=100)
     p.add_argument("--imgsz", type=int, default=640)
     p.add_argument("--batch", type=int, default=16)
@@ -65,6 +66,7 @@ def main() -> None:
     p.add_argument("--project", default=str(ROOT / "runs" / "train"))
     p.add_argument("--name", default=None)
     p.add_argument("--resume", help="run folder of an interrupted run; other options are ignored")
+    p.add_argument("--augment", action="store_true", help="180° rotation and stronger brightness; uses round labels")
     a = p.parse_args()
 
     if a.resume:
@@ -81,9 +83,19 @@ def main() -> None:
     if not model_path.is_absolute() and (ROOT / model_path).exists():
         model_path = ROOT / model_path
 
+    if a.data is None:
+        if a.augment:
+            a.data = str(ROOT / "data" / "hlcv-clean-round" / "data.yaml")
+        else:
+            a.data = str(ROOT / "data" / "hlcv-clean" / "data.yaml")
+    if a.augment and not Path(a.data).exists():
+        raise SystemExit(
+            f"missing {a.data}; run python scripts/make_round_labels.py first"
+        )
+
     model = YOLO(str(model_path))
     model.add_callback("on_fit_epoch_end", stop_if_memory_low)
-    model.train(
+    train_kw = dict(
         data=a.data,
         epochs=a.epochs,
         imgsz=a.imgsz,
@@ -94,6 +106,10 @@ def main() -> None:
         name=a.name or Path(a.model).stem,
         exist_ok=False,
     )
+    if a.augment:
+        train_kw["degrees"] = 180
+        train_kw["hsv_v"] = 0.6
+    model.train(**train_kw)
 
 
 if __name__ == "__main__":
