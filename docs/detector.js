@@ -4,9 +4,18 @@
   var INPUT_SIZE = 640;
   var NUM_PREDS = 8400;
   var NUM_CLASSES = 8;
-  var SCORE_THRES = 0.25;
   var IOU_THRES = 0.5;
   var PAD_RGB = 114;
+  // Coin diameters in millimetres, same order as CLASSES, and the three colours:
+  // copper, gold, two-metal. Colour comes from the model, size picks the coin within it.
+  var DIAMETER_MM = [16.25, 18.75, 21.25, 19.75, 22.25, 24.25, 23.25, 25.75];
+  var COLOR_GROUPS = [[0, 1, 2], [3, 4, 5], [6, 7]];
+  var MIN_ROUNDNESS = 0.75;
+  // Tuned per model on the validation split (see documentation/LOG.md).
+  var TUNING = {
+    n: { score: 0.15, sigmaMm: 1.2, prior: 0.3 },
+    s: { score: 0.2, sigmaMm: 0.9, prior: 0.6 }
+  };
   var CACHE_NAME = "euro-coin-counter-models-v1";
   var ORT_WASM_PATHS = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
 
@@ -76,6 +85,63 @@
       }
     }
     return keep;
+  }
+
+  function colorGroup(scores) {
+    var best = 0;
+    for (var c = 1; c < NUM_CLASSES; c++) {
+      if (scores[c] > scores[best]) best = c;
+    }
+    return COLOR_GROUPS[best < 3 ? 0 : best < 6 ? 1 : 2];
+  }
+
+  // All coins in one photo share a pixels-per-millimetre scale. Try the scales that make
+  // one coin exactly one denomination, keep the one that explains all coins best.
+  function classifyBySize(dets, tuning) {
+    var diameters = dets.map(function (d) {
+      return (d.x2 - d.x1 + (d.y2 - d.y1)) / 2;
+    });
+    var groups = dets.map(function (d) {
+      return colorGroup(d.scores);
+    });
+    var bestTotal = -Infinity;
+    var bestClasses = [];
+    diameters.forEach(function (diameter, i) {
+      groups[i].forEach(function (anchor) {
+        var scale = diameter / DIAMETER_MM[anchor];
+        var total = 0;
+        var classes = dets.map(function (det, j) {
+          var value = -Infinity;
+          var pick = groups[j][0];
+          groups[j].forEach(function (c) {
+            var off = diameters[j] / scale - DIAMETER_MM[c];
+            var v = tuning.prior * Math.log(det.scores[c] + 0.02) -
+              (off * off) / (2 * tuning.sigmaMm * tuning.sigmaMm);
+            if (v > value) {
+              value = v;
+              pick = c;
+            }
+          });
+          total += Math.max(value, -6) * det.score;
+          return pick;
+        });
+        if (total > bestTotal) {
+          bestTotal = total;
+          bestClasses = classes;
+        }
+      });
+    });
+    dets.forEach(function (det, j) {
+      det.classId = bestClasses[j];
+    });
+  }
+
+  // A fully visible coin is round; boxes cut by the photo edge are exempt.
+  function isCoinShaped(d, w, h) {
+    if (d.x1 < 3 || d.y1 < 3 || d.x2 > w - 3 || d.y2 > h - 3) return true;
+    var bw = d.x2 - d.x1;
+    var bh = d.y2 - d.y1;
+    return Math.min(bw, bh) / Math.max(bw, bh) >= MIN_ROUNDNESS;
   }
 
   function concatChunks(chunks, total) {
@@ -177,20 +243,17 @@
     return { data: data, scale: scale, padX: padX, padY: padY, w: w, h: h };
   }
 
-  function postprocess(output, meta) {
+  function postprocess(output, meta, tuning) {
     var dets = [];
-    var i, c, best, bestC, cx, cy, bw, bh, x1, y1, x2, y2, gx1, gy1, gx2, gy2;
+    var i, c, best, scores, cx, cy, bw, bh, x1, y1, x2, y2, gx1, gy1, gx2, gy2;
     for (i = 0; i < NUM_PREDS; i++) {
-      best = -1;
-      bestC = 0;
+      best = 0;
       for (c = 0; c < NUM_CLASSES; c++) {
-        var score = output[(4 + c) * NUM_PREDS + i];
-        if (score > best) {
-          best = score;
-          bestC = c;
-        }
+        best = Math.max(best, output[(4 + c) * NUM_PREDS + i]);
       }
-      if (best < SCORE_THRES) continue;
+      if (best < tuning.score) continue;
+      scores = [];
+      for (c = 0; c < NUM_CLASSES; c++) scores.push(output[(4 + c) * NUM_PREDS + i]);
       cx = output[0 * NUM_PREDS + i];
       cy = output[1 * NUM_PREDS + i];
       bw = output[2 * NUM_PREDS + i];
@@ -204,7 +267,7 @@
         y1: y1,
         x2: x2,
         y2: y2,
-        classId: bestC,
+        scores: scores,
         score: best
       });
     }
@@ -225,10 +288,14 @@
         y1: gy1,
         x2: gx2,
         y2: gy2,
-        classId: dets[i].classId,
+        scores: dets[i].scores,
         score: dets[i].score
       });
     }
+    mapped = mapped.filter(function (d) {
+      return isCoinShaped(d, meta.w, meta.h);
+    });
+    classifyBySize(mapped, tuning);
     return mapped;
   }
 
@@ -326,7 +393,7 @@
       outErr.code = "errorModelOutput";
       throw outErr;
     }
-    var boxes = postprocess(out.data, meta);
+    var boxes = postprocess(out.data, meta, TUNING[this.modelId]);
     return {
       boxes: boxes,
       inferMs: inferMs,
