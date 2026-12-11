@@ -1,0 +1,352 @@
+(function () {
+  "use strict";
+
+  var CLASSES = EuroCoin.CLASSES;
+  var COLORS = EuroCoin.COLORS;
+  var formatEuro = EuroCoin.formatEuro;
+  var detector = new EuroCoin.Detector();
+
+  var el = {
+    camera: document.getElementById("input-camera"),
+    gallery: document.getElementById("input-gallery"),
+    status: document.getElementById("status"),
+    statusText: document.getElementById("status-text"),
+    progress: document.getElementById("progress"),
+    progressBar: document.getElementById("progress-bar"),
+    error: document.getElementById("error"),
+    dropzone: document.getElementById("dropzone"),
+    previewWrap: document.getElementById("preview-wrap"),
+    canvas: document.getElementById("canvas"),
+    summary: document.getElementById("summary"),
+    amount: document.getElementById("amount"),
+    coinCount: document.getElementById("coin-count"),
+    breakdown: document.getElementById("breakdown"),
+    runtime: document.getElementById("runtime"),
+    picker: document.getElementById("picker"),
+    pickerClasses: document.getElementById("picker-classes"),
+    pickerDelete: document.getElementById("picker-delete"),
+    pickerCancel: document.getElementById("picker-cancel"),
+    pickerBackdrop: document.getElementById("picker-backdrop")
+  };
+
+  var runToken = 0;
+  var currentBitmap = null;
+  var boxes = [];
+  var lastBackend = "";
+  var lastInferMs = 0;
+  var selectedIndex = -1;
+  var queue = Promise.resolve();
+  var MAX_SIDE = 2048;
+
+  // Phone photos can exceed the canvas size limit of mobile browsers, so shrink them.
+  async function loadPhoto(file) {
+    var full = await createImageBitmap(file, { imageOrientation: "from-image" });
+    var scale = MAX_SIDE / Math.max(full.width, full.height);
+    if (scale >= 1) return full;
+    var small = await createImageBitmap(full, {
+      resizeWidth: Math.round(full.width * scale),
+      resizeHeight: Math.round(full.height * scale),
+      resizeQuality: "high"
+    });
+    full.close();
+    return small;
+  }
+
+  function selectedModelId() {
+    var checked = document.querySelector('input[name="model"]:checked');
+    return checked ? checked.value : "n";
+  }
+
+  function setError(msg) {
+    if (!msg) {
+      el.error.hidden = true;
+      el.error.textContent = "";
+      return;
+    }
+    el.error.hidden = false;
+    el.error.textContent = msg;
+  }
+
+  function setStatus(text, ratio) {
+    if (!text) {
+      el.status.hidden = true;
+      el.statusText.textContent = "";
+      el.progress.hidden = true;
+      return;
+    }
+    el.status.hidden = false;
+    el.statusText.textContent = text;
+    if (typeof ratio === "number") {
+      el.progress.hidden = false;
+      el.progressBar.style.width = Math.round(Math.max(0, Math.min(1, ratio)) * 100) + "%";
+    } else {
+      el.progress.hidden = true;
+    }
+  }
+
+  function hidePicker() {
+    selectedIndex = -1;
+    el.picker.hidden = true;
+    el.pickerBackdrop.hidden = true;
+  }
+
+  function showPicker(index, clientX, clientY) {
+    selectedIndex = index;
+    el.picker.hidden = false;
+    el.pickerBackdrop.hidden = false;
+    var pad = 12;
+    var w = el.picker.offsetWidth || 280;
+    var h = el.picker.offsetHeight || 280;
+    var x = Math.min(window.innerWidth - w - pad, Math.max(pad, clientX - w / 2));
+    var y = Math.min(window.innerHeight - h - pad, Math.max(pad, clientY + 12));
+    el.picker.style.left = x + "px";
+    el.picker.style.top = y + "px";
+  }
+
+  function draw() {
+    if (!currentBitmap) return;
+    var canvas = el.canvas;
+    canvas.width = currentBitmap.width;
+    canvas.height = currentBitmap.height;
+    var ctx = canvas.getContext("2d");
+    ctx.drawImage(currentBitmap, 0, 0);
+    var cssW = canvas.clientWidth || Math.min(360, canvas.width);
+    var px = canvas.width / cssW;
+    var stroke = Math.max(1.5, 2 * px);
+    var fontPx = Math.max(11, 12) * px;
+    ctx.lineJoin = "round";
+    ctx.textBaseline = "top";
+    ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
+    var i, b, color, label, tw, padX, padY, lx, ly, bw, bh;
+    for (i = 0; i < boxes.length; i++) {
+      b = boxes[i];
+      color = COLORS[b.classId] || "#888";
+      bw = b.x2 - b.x1;
+      bh = b.y2 - b.y1;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = stroke;
+      ctx.strokeRect(b.x1, b.y1, bw, bh);
+      label = CLASSES[b.classId] ? CLASSES[b.classId].label : "?";
+      tw = ctx.measureText(label).width;
+      padX = 4 * px;
+      padY = 2 * px;
+      lx = b.x1;
+      ly = b.y1 - (fontPx + padY * 2);
+      if (ly < 0) ly = b.y1;
+      ctx.fillStyle = color;
+      ctx.fillRect(lx, ly, tw + padX * 2, fontPx + padY * 2);
+      ctx.fillStyle = "#111";
+      ctx.fillText(label, lx + padX, ly + padY);
+    }
+  }
+
+  function renderSummary() {
+    var counts = new Array(CLASSES.length);
+    var i, id, cents, totalCents, n;
+    for (i = 0; i < CLASSES.length; i++) counts[i] = 0;
+    totalCents = 0;
+    for (i = 0; i < boxes.length; i++) {
+      id = boxes[i].classId;
+      counts[id] = (counts[id] || 0) + 1;
+      totalCents += CLASSES[id] ? CLASSES[id].cents : 0;
+    }
+    el.amount.textContent = formatEuro(totalCents);
+    n = boxes.length;
+    el.coinCount.textContent = n + " 枚";
+    while (el.breakdown.firstChild) el.breakdown.removeChild(el.breakdown.firstChild);
+    for (i = 0; i < CLASSES.length; i++) {
+      if (!counts[i]) continue;
+      cents = counts[i] * CLASSES[i].cents;
+      var li = document.createElement("li");
+      var left = document.createElement("span");
+      left.className = "row-left";
+      var swatch = document.createElement("span");
+      swatch.className = "swatch";
+      swatch.style.background = COLORS[i];
+      var name = document.createElement("span");
+      name.textContent = CLASSES[i].label + " × " + counts[i];
+      left.appendChild(swatch);
+      left.appendChild(name);
+      var right = document.createElement("span");
+      right.textContent = formatEuro(cents);
+      li.appendChild(left);
+      li.appendChild(right);
+      el.breakdown.appendChild(li);
+    }
+    el.runtime.textContent =
+      (lastBackend || "") +
+      (lastInferMs ? " · " + Math.round(lastInferMs) + " ms" : "");
+    el.summary.hidden = false;
+  }
+
+  function canvasPoint(ev) {
+    var rect = el.canvas.getBoundingClientRect();
+    var x = ((ev.clientX - rect.left) * el.canvas.width) / rect.width;
+    var y = ((ev.clientY - rect.top) * el.canvas.height) / rect.height;
+    return { x: x, y: y };
+  }
+
+  function smallestBoxAt(x, y) {
+    var best = -1;
+    var bestArea = Infinity;
+    var i, b, area;
+    for (i = 0; i < boxes.length; i++) {
+      b = boxes[i];
+      if (x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2) {
+        area = (b.x2 - b.x1) * (b.y2 - b.y1);
+        if (area < bestArea) {
+          bestArea = area;
+          best = i;
+        }
+      }
+    }
+    return best;
+  }
+
+  // One model load / inference at a time: ONNX sessions cannot be shared by overlapping runs.
+  function runDetection() {
+    var token = ++runToken;
+    queue = queue.then(function () {
+      return detectCurrent(token);
+    });
+    return queue;
+  }
+
+  async function detectCurrent(token) {
+    if (token !== runToken || !currentBitmap) return;
+    hidePicker();
+    setError("");
+    el.previewWrap.hidden = false;
+    try {
+      setStatus("正在加载模型…", 0);
+      await detector.ensureModel(selectedModelId(), function (ratio, phase) {
+        if (token !== runToken) return;
+        if (phase === "init") setStatus("正在初始化模型…");
+        else setStatus("正在下载模型…", ratio);
+      });
+      if (token !== runToken) return;
+      setStatus("正在识别…");
+      var result = await detector.detect(currentBitmap);
+      if (token !== runToken) return;
+      boxes = result.boxes;
+      lastBackend = result.backend;
+      lastInferMs = result.inferMs;
+      setStatus("");
+      draw();
+      renderSummary();
+    } catch (err) {
+      if (token !== runToken) return;
+      setStatus("");
+      setError(err && err.message ? err.message : "识别失败");
+    }
+  }
+
+  async function useFile(file) {
+    if (!file || !file.type || file.type.indexOf("image/") !== 0) {
+      setError("请选择图片文件");
+      return;
+    }
+    var token = ++runToken;
+    setError("");
+    setStatus("正在读取照片…");
+    hidePicker();
+    try {
+      var bitmap = await loadPhoto(file);
+      if (token !== runToken) {
+        bitmap.close();
+        return;
+      }
+      if (currentBitmap) currentBitmap.close();
+      currentBitmap = bitmap;
+      boxes = [];
+      el.previewWrap.hidden = false;
+      draw();
+      el.summary.hidden = true;
+      await runDetection();
+    } catch (err) {
+      if (token !== runToken) return;
+      setStatus("");
+      setError("无法读取照片（请检查方向与格式）");
+    }
+  }
+
+  function bindFileInput(input) {
+    input.addEventListener("click", function () {
+      input.value = "";
+    });
+    input.addEventListener("change", function () {
+      var file = input.files && input.files[0];
+      if (file) useFile(file);
+    });
+  }
+
+  bindFileInput(el.camera);
+  bindFileInput(el.gallery);
+
+  document.querySelectorAll('input[name="model"]').forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      if (currentBitmap) runDetection();
+    });
+  });
+
+  el.dropzone.addEventListener("dragenter", function (ev) {
+    ev.preventDefault();
+    el.dropzone.classList.add("drag");
+  });
+  el.dropzone.addEventListener("dragover", function (ev) {
+    ev.preventDefault();
+    el.dropzone.classList.add("drag");
+  });
+  el.dropzone.addEventListener("dragleave", function () {
+    el.dropzone.classList.remove("drag");
+  });
+  el.dropzone.addEventListener("drop", function (ev) {
+    ev.preventDefault();
+    el.dropzone.classList.remove("drag");
+    var file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+    if (file) useFile(file);
+  });
+
+  el.canvas.addEventListener("click", function (ev) {
+    if (!boxes.length) return;
+    var p = canvasPoint(ev);
+    var hit = smallestBoxAt(p.x, p.y);
+    if (hit < 0) {
+      hidePicker();
+      return;
+    }
+    showPicker(hit, ev.clientX, ev.clientY);
+  });
+
+  CLASSES.forEach(function (cls) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = cls.label;
+    btn.addEventListener("click", function () {
+      if (selectedIndex < 0 || !boxes[selectedIndex]) return;
+      boxes[selectedIndex].classId = cls.id;
+      hidePicker();
+      draw();
+      renderSummary();
+    });
+    el.pickerClasses.appendChild(btn);
+  });
+
+  el.pickerDelete.addEventListener("click", function () {
+    if (selectedIndex < 0) return;
+    boxes.splice(selectedIndex, 1);
+    hidePicker();
+    draw();
+    renderSummary();
+  });
+  el.pickerCancel.addEventListener("click", hidePicker);
+  el.pickerBackdrop.addEventListener("click", hidePicker);
+
+  window.addEventListener("resize", function () {
+    if (currentBitmap) draw();
+  });
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  }
+})();

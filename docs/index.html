@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>欧元硬币计数</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.js"></script>
+</head>
+<body>
+  <header class="header">
+    <h1>欧元硬币计数</h1>
+    <p class="privacy">照片只在你的设备上处理，不会上传</p>
+  </header>
+
+  <main>
+    <div class="actions">
+      <label class="btn btn-primary">拍照
+        <input id="input-camera" type="file" accept="image/*" capture="environment">
+      </label>
+      <label class="btn btn-secondary">从相册选择
+        <input id="input-gallery" type="file" accept="image/*">
+      </label>
+    </div>
+
+    <div class="model-row" role="radiogroup" aria-label="模型">
+      <label class="model-opt">
+        <input type="radio" name="model" value="n" checked>
+        <span>快速</span>
+      </label>
+      <label class="model-opt">
+        <input type="radio" name="model" value="s">
+        <span>更准</span>
+      </label>
+    </div>
+
+    <p class="tips">硬币摊开别重叠，从正上方拍</p>
+
+    <div id="status" class="status" hidden>
+      <div class="status-text" id="status-text"></div>
+      <div class="progress" id="progress" hidden>
+        <div class="progress-bar" id="progress-bar"></div>
+      </div>
+    </div>
+    <p id="error" class="error" hidden></p>
+
+    <div id="dropzone" class="dropzone">
+      <p class="drop-hint">也可把照片拖到这里</p>
+      <div id="preview-wrap" class="preview-wrap" hidden>
+        <canvas id="canvas"></canvas>
+      </div>
+    </div>
+
+    <section id="summary" class="summary" hidden>
+      <div id="amount" class="amount"></div>
+      <div id="coin-count" class="coin-count"></div>
+      <ul id="breakdown" class="breakdown"></ul>
+      <p id="runtime" class="runtime"></p>
+    </section>
+  </main>
+
+  <div id="picker" class="picker" hidden>
+    <p class="picker-title">更改面额</p>
+    <div id="picker-classes" class="picker-classes"></div>
+    <button type="button" id="picker-delete" class="picker-delete">删除</button>
+    <button type="button" id="picker-cancel" class="picker-cancel">取消</button>
+  </div>
+  <div id="picker-backdrop" class="picker-backdrop" hidden></div>
+
+  <footer class="footer">
+    <a href="https://github.com/whlan02/euro-coin-counter">euro-coin-counter</a>
+    <span>AGPL-3.0</span>
+  </footer>
+
+  <script src="detector.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
