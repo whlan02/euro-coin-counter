@@ -10,11 +10,11 @@ Take a photo of euro coins on a table and get each coin's denomination and the t
 
 ## 模型
 
-YOLO26，640×640，各训练 100 轮，在 71 张测试图上：
+YOLO26，640×640，各训练 100 轮（快速模型用了旋转和亮度增强），在 71 张测试图上：
 
 | | mAP50 | mAP50-95 | 个数全对 | 金额全对 | 大小 |
 |---|---|---|---|---|---|
-| 快速 (yolo26n) | 0.91 | 0.78 | 59/71 | 48/71 | 10 MB |
+| 快速 (yolo26n) | 0.92 | 0.79 | 59/71 | 47/71 | 10 MB |
 | 更准 (yolo26s) | 0.93 | 0.80 | 60/71 | 46/71 | 38 MB |
 
 上表只是模型本身。网页另外按硬币的相对大小纠正面额（需要整张照片从正上方拍）。最常见的错误是金色硬币之间混淆（例如 50 分认成 20 分）。部分数据集图片有漏标。
@@ -27,7 +27,7 @@ YOLO26，640×640，各训练 100 轮，在 71 张测试图上：
 python -m http.server 8765
 ```
 
-然后打开 http://localhost:8765/docs/ 。训练流程：`scripts/download_dataset.py`（需要环境变量 `ROBOFLOW_API_KEY`）→ `scripts/prepare_dataset.py` → `scripts/train.py` → `scripts/export_onnx.py`。
+然后打开 http://localhost:8765/docs/ 。训练流程：`scripts/download_dataset.py`（需要环境变量 `ROBOFLOW_API_KEY`）→ `scripts/prepare_dataset.py` → `scripts/make_round_labels.py` → `scripts/train.py`（快速模型：`--augment --name yolo26n-aug`）→ `scripts/export_onnx.py`。
 
 ## 来源与许可
 

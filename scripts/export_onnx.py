@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def main() -> None:
     out = ROOT / "docs" / "models"
     out.mkdir(parents=True, exist_ok=True)
-    for name in ("yolo26n", "yolo26s"):
+    for name in ("yolo26n-aug", "yolo26s"):
         weights = ROOT / "runs" / "train" / name / "weights" / "best.pt"
         exported = YOLO(str(weights)).export(format="onnx", imgsz=640, simplify=True, device="cpu")
         shutil.move(exported, out / f"{name}.onnx")

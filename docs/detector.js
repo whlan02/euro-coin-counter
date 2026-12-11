@@ -42,7 +42,7 @@
   ];
 
   var MODEL_FILES = {
-    n: "models/yolo26n.onnx",
+    n: "models/yolo26n-aug.onnx",
     s: "models/yolo26s.onnx"
   };
 
