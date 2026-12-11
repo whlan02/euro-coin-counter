@@ -10,32 +10,38 @@
 </head>
 <body>
   <header class="header">
-    <h1>欧元硬币计数</h1>
-    <p class="privacy">照片只在你的设备上处理，不会上传</p>
+    <div class="header-top">
+      <h1 data-i18n="pageTitle">欧元硬币计数</h1>
+      <select id="lang-select" class="lang-select" data-i18n-aria-label="langSelect" aria-label="语言">
+        <option value="en">English</option>
+        <option value="zh">中文</option>
+      </select>
+    </div>
+    <p class="privacy" data-i18n="privacy">照片只在你的设备上处理，不会上传</p>
   </header>
 
   <main>
     <div class="actions">
-      <label class="btn btn-primary">拍照
+      <label class="btn btn-primary"><span data-i18n="btnCamera">拍照</span>
         <input id="input-camera" type="file" accept="image/*" capture="environment">
       </label>
-      <label class="btn btn-secondary">从相册选择
+      <label class="btn btn-secondary"><span data-i18n="btnGallery">从相册选择</span>
         <input id="input-gallery" type="file" accept="image/*">
       </label>
     </div>
 
-    <div class="model-row" role="radiogroup" aria-label="模型">
+    <div class="model-row" role="radiogroup" data-i18n-aria-label="modelAria" aria-label="模型">
       <label class="model-opt">
         <input type="radio" name="model" value="n" checked>
-        <span>快速</span>
+        <span data-i18n="modelFast">快速</span>
       </label>
       <label class="model-opt">
         <input type="radio" name="model" value="s">
-        <span>更准</span>
+        <span data-i18n="modelAccurate">更准</span>
       </label>
     </div>
 
-    <p class="tips">硬币摊开别重叠，从正上方拍</p>
+    <p class="tips" data-i18n="tips">硬币摊开别重叠，从正上方拍</p>
 
     <div id="status" class="status" hidden>
       <div class="status-text" id="status-text"></div>
@@ -46,7 +52,7 @@
     <p id="error" class="error" hidden></p>
 
     <div id="dropzone" class="dropzone">
-      <p class="drop-hint">也可把照片拖到这里</p>
+      <p class="drop-hint" data-i18n="dropHint">也可把照片拖到这里</p>
       <div id="preview-wrap" class="preview-wrap" hidden>
         <canvas id="canvas"></canvas>
       </div>
@@ -61,10 +67,10 @@
   </main>
 
   <div id="picker" class="picker" hidden>
-    <p class="picker-title">更改面额</p>
+    <p class="picker-title" data-i18n="pickerTitle">更改面额</p>
     <div id="picker-classes" class="picker-classes"></div>
-    <button type="button" id="picker-delete" class="picker-delete">删除</button>
-    <button type="button" id="picker-cancel" class="picker-cancel">取消</button>
+    <button type="button" id="picker-delete" class="picker-delete" data-i18n="pickerDelete">删除</button>
+    <button type="button" id="picker-cancel" class="picker-cancel" data-i18n="pickerCancel">取消</button>
   </div>
   <div id="picker-backdrop" class="picker-backdrop" hidden></div>
 
@@ -73,6 +79,7 @@
     <span>AGPL-3.0</span>
   </footer>
 
+  <script src="i18n.js"></script>
   <script src="detector.js"></script>
   <script src="app.js"></script>
 </body>

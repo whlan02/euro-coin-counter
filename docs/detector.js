@@ -91,7 +91,10 @@
   async function fetchWithProgress(url, onProgress) {
     var res = await fetch(url);
     if (!res.ok) {
-      throw new Error("无法下载模型（HTTP " + res.status + "）");
+      var dlErr = new Error("errorModelDownload");
+      dlErr.code = "errorModelDownload";
+      dlErr.params = { status: res.status };
+      throw dlErr;
     }
     var total = Number(res.headers.get("content-length")) || 0;
     if (!res.body || !res.body.getReader) {
@@ -240,7 +243,9 @@
   Detector.prototype._setupOrt = function () {
     if (this._ortReady) return;
     if (typeof ort === "undefined") {
-      throw new Error("ONNX Runtime 未能加载");
+      var ortErr = new Error("errorOrtNotLoaded");
+      ortErr.code = "errorOrtNotLoaded";
+      throw ortErr;
     }
     ort.env.wasm.wasmPaths = ORT_WASM_PATHS;
     ort.env.wasm.numThreads = 1;
@@ -284,7 +289,9 @@
     this._setupOrt();
     if (this.modelId === modelId && this.session) return;
     if (!MODEL_FILES[modelId]) {
-      throw new Error("未知模型");
+      var unkErr = new Error("errorUnknownModel");
+      unkErr.code = "errorUnknownModel";
+      throw unkErr;
     }
     if (!this.buffers[modelId]) {
       this.buffers[modelId] = await loadModelBytes(MODEL_FILES[modelId], onProgress);
@@ -304,7 +311,9 @@
 
   Detector.prototype.detect = async function (bitmap) {
     if (!this.session) {
-      throw new Error("模型尚未加载");
+      var nlErr = new Error("errorModelNotLoaded");
+      nlErr.code = "errorModelNotLoaded";
+      throw nlErr;
     }
     var meta = letterboxToTensor(bitmap);
     var tensor = new ort.Tensor("float32", meta.data, [1, 3, INPUT_SIZE, INPUT_SIZE]);
@@ -313,7 +322,9 @@
     var inferMs = performance.now() - t0;
     var out = results.output0;
     if (!out) {
-      throw new Error("模型输出缺少 output0");
+      var outErr = new Error("errorModelOutput");
+      outErr.code = "errorModelOutput";
+      throw outErr;
     }
     var boxes = postprocess(out.data, meta);
     return {

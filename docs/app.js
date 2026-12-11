@@ -4,7 +4,13 @@
   var CLASSES = EuroCoin.CLASSES;
   var COLORS = EuroCoin.COLORS;
   var formatEuro = EuroCoin.formatEuro;
+  var t = EuroCoinI18n.t;
+  var coinCountLabel = EuroCoinI18n.coinCountLabel;
   var detector = new EuroCoin.Detector();
+
+  var statusState = null;
+  var lastErrorKey = "";
+  var lastErrorParams = null;
 
   var el = {
     camera: document.getElementById("input-camera"),
@@ -57,25 +63,31 @@
     return checked ? checked.value : "n";
   }
 
-  function setError(msg) {
-    if (!msg) {
+  function setError(key, params) {
+    if (!key) {
+      lastErrorKey = "";
+      lastErrorParams = null;
       el.error.hidden = true;
       el.error.textContent = "";
       return;
     }
+    lastErrorKey = key;
+    lastErrorParams = params || null;
     el.error.hidden = false;
-    el.error.textContent = msg;
+    el.error.textContent = t(key, params);
   }
 
-  function setStatus(text, ratio) {
-    if (!text) {
+  function setStatus(key, ratio) {
+    if (!key) {
+      statusState = null;
       el.status.hidden = true;
       el.statusText.textContent = "";
       el.progress.hidden = true;
       return;
     }
+    statusState = { key: key, ratio: ratio };
     el.status.hidden = false;
-    el.statusText.textContent = text;
+    el.statusText.textContent = t(key);
     if (typeof ratio === "number") {
       el.progress.hidden = false;
       el.progressBar.style.width = Math.round(Math.max(0, Math.min(1, ratio)) * 100) + "%";
@@ -152,7 +164,7 @@
     }
     el.amount.textContent = formatEuro(totalCents);
     n = boxes.length;
-    el.coinCount.textContent = n + " 枚";
+    el.coinCount.textContent = coinCountLabel(n);
     while (el.breakdown.firstChild) el.breakdown.removeChild(el.breakdown.firstChild);
     for (i = 0; i < CLASSES.length; i++) {
       if (!counts[i]) continue;
@@ -218,14 +230,14 @@
     setError("");
     el.previewWrap.hidden = false;
     try {
-      setStatus("正在加载模型…", 0);
+      setStatus("statusLoadingModel", 0);
       await detector.ensureModel(selectedModelId(), function (ratio, phase) {
         if (token !== runToken) return;
-        if (phase === "init") setStatus("正在初始化模型…");
-        else setStatus("正在下载模型…", ratio);
+        if (phase === "init") setStatus("statusInitializingModel");
+        else setStatus("statusDownloadingModel", ratio);
       });
       if (token !== runToken) return;
-      setStatus("正在识别…");
+      setStatus("statusDetecting");
       var result = await detector.detect(currentBitmap);
       if (token !== runToken) return;
       boxes = result.boxes;
@@ -237,18 +249,19 @@
     } catch (err) {
       if (token !== runToken) return;
       setStatus("");
-      setError(err && err.message ? err.message : "识别失败");
+      if (err && err.code) setError(err.code, err.params);
+      else setError("errorDetectFailed");
     }
   }
 
   async function useFile(file) {
     if (!file || !file.type || file.type.indexOf("image/") !== 0) {
-      setError("请选择图片文件");
+      setError("errorPickImage");
       return;
     }
     var token = ++runToken;
     setError("");
-    setStatus("正在读取照片…");
+    setStatus("statusReadingPhoto");
     hidePicker();
     try {
       var bitmap = await loadPhoto(file);
@@ -266,7 +279,7 @@
     } catch (err) {
       if (token !== runToken) return;
       setStatus("");
-      setError("无法读取照片（请检查方向与格式）");
+      setError("errorReadPhoto");
     }
   }
 
@@ -344,6 +357,12 @@
 
   window.addEventListener("resize", function () {
     if (currentBitmap) draw();
+  });
+
+  window.addEventListener("languagechange", function () {
+    if (statusState) setStatus(statusState.key, statusState.ratio);
+    if (lastErrorKey) setError(lastErrorKey, lastErrorParams);
+    if (!el.summary.hidden) renderSummary();
   });
 
   if ("serviceWorker" in navigator) {

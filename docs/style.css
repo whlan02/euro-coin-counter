@@ -44,10 +44,32 @@ body {
   padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
 }
 
+.header-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .header h1 {
   margin: 0;
   font-size: 1.45rem;
   letter-spacing: -0.02em;
+  flex: 1;
+  min-width: 0;
+}
+
+.lang-select {
+  flex: none;
+  margin-top: 2px;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--fg);
+  max-width: 6.5rem;
 }
 
 .privacy, .tips {
