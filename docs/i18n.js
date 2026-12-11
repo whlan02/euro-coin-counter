@@ -6,9 +6,12 @@
   var dict = {
     en: {
       pageTitle: "Euro Coin Counter",
-      privacy: "Photos are processed on your device only — nothing is uploaded",
+      totalLabel: "Total",
+      privacy: "Run locally, nothing uploaded",
       btnCamera: "Take photo",
       btnGallery: "Choose from gallery",
+      btnExample: "Example",
+      errorExample: "Could not load the example photo",
       modelAria: "Model",
       modelFast: "Fast",
       modelAccurate: "Accurate",
@@ -40,9 +43,12 @@
     },
     zh: {
       pageTitle: "欧元硬币计数",
-      privacy: "照片只在你的设备上处理，不会上传",
+      totalLabel: "合计",
+      privacy: "本地计算，照片不会上传",
       btnCamera: "拍照",
       btnGallery: "从相册选择",
+      btnExample: "看示例",
+      errorExample: "示例照片加载失败",
       modelAria: "模型",
       modelFast: "快速",
       modelAccurate: "更准",

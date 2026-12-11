@@ -16,7 +16,7 @@
       }
       document.documentElement.setAttribute("data-theme", theme);
       var tc = document.getElementById("meta-theme-color");
-      if (tc) tc.setAttribute("content", theme === "dark" ? "#141513" : "#f4f1ea");
+      if (tc) tc.setAttribute("content", theme === "dark" ? "#12110e" : "#f3efe7");
       var cs = document.getElementById("meta-color-scheme");
       if (cs) cs.setAttribute("content", theme);
     })();
@@ -28,7 +28,6 @@
   <header class="header">
     <div class="header-brand">
       <h1 data-i18n="pageTitle">欧元硬币计数</h1>
-      <p class="privacy" data-i18n="privacy">照片只在你的设备上处理，不会上传</p>
     </div>
     <div class="header-controls">
       <select id="lang-select" class="lang-select" data-i18n-aria-label="langSelect" aria-label="语言">
@@ -44,6 +43,7 @@
         </svg>
       </button>
     </div>
+    <p class="privacy" data-i18n="privacy">本地计算，照片不会上传</p>
   </header>
 
   <main>
@@ -56,6 +56,7 @@
     <p id="error" class="error" hidden></p>
     <div id="dropzone" class="dropzone">
       <section id="summary" class="summary" hidden>
+        <p class="amount-kicker" data-i18n="totalLabel">合计</p>
         <div id="amount" class="amount"></div>
         <div id="coin-count" class="coin-count"></div>
       </section>
@@ -75,6 +76,7 @@
           <label class="btn btn-secondary"><span data-i18n="btnGallery">从相册选择</span>
             <input id="input-gallery" type="file" accept="image/*">
           </label>
+          <button type="button" id="example-btn" class="example-btn" data-i18n="btnExample">看示例</button>
         </div>
         <p class="tips" data-i18n="tips">硬币摊开别重叠，从正上方拍</p>
         <p class="drop-hint" data-i18n="dropHint">也可把照片拖到这里</p>

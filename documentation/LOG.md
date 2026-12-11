@@ -126,3 +126,12 @@ Verification (local browser, real photo 4, desktop and phone sizes): filtering, 
 
 - Translated the README, `documentation/` (LOG, RULES), and the dataset checker `tools/review.html` to English. No model, detector, or training logic was changed.
 - The website keeps its Chinese/English language switcher (the `zh` strings in `docs/i18n.js` are kept).
+
+## 2026-12-11 Page hierarchy, local only
+
+The owner asked for a stronger visual hierarchy and to review it locally before any hosting.
+
+- Empty page: the camera button is the only filled action; gallery is an outline; the model sits under a rule at the bottom.
+- After a count: the title shrinks, the total is a large serif figure with a double rule, the photo and the denomination ledger (high value first, count and subtotal in separate columns) sit under it, and retake plus the model stay quiet.
+- Checked in the local browser (light and dark, phone width). Not published.
+- Follow-up, still local: the header is only the title plus one line, 「本地计算，照片不会上传」. Language and theme controls share one height and fully rounded corners, so the phone no longer draws them as two different shapes. English caption is “Run locally, nothing uploaded”. Example opens a saved result for both models (`docs/examples/example.json`: fast €10.86, accurate €12.14) and does not download or run a model. Still local only.

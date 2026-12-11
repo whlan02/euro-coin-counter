@@ -24,7 +24,7 @@
   }
 
   function themeColor(theme) {
-    return theme === "dark" ? "#141513" : "#f4f1ea";
+    return theme === "dark" ? "#12110e" : "#f3efe7";
   }
 
   function updateToggle() {

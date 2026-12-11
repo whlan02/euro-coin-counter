@@ -33,7 +33,8 @@
     pickerDelete: document.getElementById("picker-delete"),
     pickerCancel: document.getElementById("picker-cancel"),
     pickerBackdrop: document.getElementById("picker-backdrop"),
-    correctHint: document.getElementById("correct-hint")
+    correctHint: document.getElementById("correct-hint"),
+    example: document.getElementById("example-btn")
   };
 
   var runToken = 0;
@@ -45,6 +46,8 @@
   // Class id shown alone on the photo, or -1 for all coins.
   var shownClass = -1;
   var queue = Promise.resolve();
+  var exampleMode = false;
+  var exampleSaved = null;
   var MAX_SIDE = 2048;
 
   // Phone photos can exceed the canvas size limit of mobile browsers, so shrink them.
@@ -200,7 +203,7 @@
     n = boxes.length;
     el.coinCount.textContent = coinCountLabel(n);
     while (el.breakdown.firstChild) el.breakdown.removeChild(el.breakdown.firstChild);
-    for (i = 0; i < CLASSES.length; i++) {
+    for (i = CLASSES.length - 1; i >= 0; i--) {
       if (!counts[i]) continue;
       cents = counts[i] * CLASSES[i].cents;
       var li = document.createElement("li");
@@ -210,9 +213,13 @@
       swatch.className = "swatch";
       swatch.style.background = COLORS[i];
       var name = document.createElement("span");
-      name.textContent = CLASSES[i].label + " × " + counts[i];
+      name.className = "row-name";
+      name.textContent = CLASSES[i].label;
       left.appendChild(swatch);
       left.appendChild(name);
+      var mult = document.createElement("span");
+      mult.className = "row-mult";
+      mult.textContent = "× " + counts[i];
       var right = document.createElement("span");
       right.className = "row-amount";
       right.textContent = formatEuro(cents);
@@ -223,6 +230,7 @@
       if (shownClass >= 0 && shownClass !== i) row.className += " dimmed";
       row.addEventListener("click", showOnly.bind(null, shownClass === i ? -1 : i));
       row.appendChild(left);
+      row.appendChild(mult);
       row.appendChild(right);
       li.appendChild(row);
       el.breakdown.appendChild(li);
@@ -237,10 +245,12 @@
       allItem.appendChild(all);
       el.breakdown.appendChild(allItem);
     }
-    el.runtime.textContent =
-      (lastBackend || "") +
-      (lastInferMs ? " · " + Math.round(lastInferMs) + " ms" : "");
+    el.runtime.textContent = exampleMode
+      ? ""
+      : (lastBackend || "") +
+        (lastInferMs ? " · " + Math.round(lastInferMs) + " ms" : "");
     setResultsVisible(true);
+    if (exampleMode) el.runtime.hidden = true;
   }
 
   function canvasPoint(ev) {
@@ -308,12 +318,39 @@
     }
   }
 
+  function boxesFromSaved(modelId) {
+    var list = (exampleSaved && exampleSaved[modelId]) || [];
+    var i, src, out = [];
+    for (i = 0; i < list.length; i++) {
+      src = list[i];
+      out.push({
+        x1: src.x1,
+        y1: src.y1,
+        x2: src.x2,
+        y2: src.y2,
+        classId: src.classId
+      });
+    }
+    return out;
+  }
+
+  function applyExample() {
+    boxes = boxesFromSaved(selectedModelId());
+    shownClass = -1;
+    lastBackend = "";
+    lastInferMs = 0;
+    hidePicker();
+    draw();
+    renderSummary();
+  }
+
   async function useFile(file) {
     if (!file || !file.type || file.type.indexOf("image/") !== 0) {
       setError("errorPickImage");
       return;
     }
     var token = ++runToken;
+    exampleMode = false;
     setError("");
     setStatus("statusReadingPhoto");
     hidePicker();
@@ -352,9 +389,51 @@
   bindFileInput(el.camera);
   bindFileInput(el.gallery);
 
+  el.example.addEventListener("click", function () {
+    var token = ++runToken;
+    setError("");
+    setStatus("statusReadingPhoto");
+    hidePicker();
+    Promise.all([
+      fetch("examples/example.jpg").then(function (res) {
+        if (!res.ok) throw new Error("example");
+        return res.blob();
+      }),
+      fetch("examples/example.json").then(function (res) {
+        if (!res.ok) throw new Error("example");
+        return res.json();
+      })
+    ])
+      .then(function (pair) {
+        if (token !== runToken) return null;
+        exampleSaved = pair[1];
+        var file = new File([pair[0]], "example.jpg", { type: pair[0].type || "image/jpeg" });
+        return loadPhoto(file);
+      })
+      .then(function (bitmap) {
+        if (!bitmap || token !== runToken) {
+          if (bitmap) bitmap.close();
+          return;
+        }
+        if (currentBitmap) currentBitmap.close();
+        currentBitmap = bitmap;
+        exampleMode = true;
+        document.body.classList.add("has-photo");
+        el.previewWrap.hidden = false;
+        setStatus("");
+        applyExample();
+      })
+      .catch(function () {
+        if (token !== runToken) return;
+        setStatus("");
+        setError("errorExample");
+      });
+  });
+
   document.querySelectorAll('input[name="model"]').forEach(function (radio) {
     radio.addEventListener("change", function () {
-      if (currentBitmap) runDetection();
+      if (exampleMode) applyExample();
+      else if (currentBitmap) runDetection();
     });
   });
 
